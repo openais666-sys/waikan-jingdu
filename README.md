@@ -12,7 +12,19 @@
 | 右栏 78mm | 本页单词注释卡（蓝词头、红编号、音标词性、释义、近义/搭配、例句）→ 页末 SCOUT 辨析 → 专业知识卡 → 核心搭配速记 |
 | 末页 | 长难句拆解（彩色成分标注）+ PATTERN LAB（可复用句式） |
 
-截图见 `examples/screenshots/`。
+![封面页](examples/screenshots/01-cover.png)
+
+<p align="center"><em>第 1 页：标题区 + 头图 + 原文连续流 + 右栏注释</em></p>
+
+![注释页](examples/screenshots/02-notes.png)
+
+<p align="center"><em>正文页：句子连续、段号行内、段末译文与语言点，右栏只放本页出现的注释</em></p>
+
+![模块页](examples/screenshots/03-module.png)
+
+<p align="center"><em>末页：长难句成分标注 + PATTERN LAB 可复用句式</em></p>
+
+> 以上截图来自 `templates/content_example.py` 的**虚构示例文章**，不含任何真实外刊内容。
 
 ## 核心设计
 

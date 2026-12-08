@@ -271,19 +271,21 @@ SCOUT_MAX_PER_PAGE = 8
 MEASURE_CSS = CSS + "\n.page{height:auto!important;overflow:visible!important}\n.colL,.colR{position:static!important;float:none!important}\n"
 
 m = C.META
+_ph = getattr(C, "PHOTO", "") or ""
+PHOTO_SRC = _ph if _ph.startswith("data:") else ("file:///%s" % _ph)
 TITLE_L = (
     '<div class="titlewrap">'
     '<div class="t1">%s</div><div class="tz">%s</div>'
     '<div class="t2">%s</div><div class="t2z">%s</div>'
     '<div class="stand">%s<br><span class="standz">%s</span></div>'
     '</div>'
-    '<img class="photo" src="file:///%s">'
+    '<img class="photo" src="%s">'
     '<div class="histbox"><b>背景速览</b>%s</div>'
 ) % (
     B.esc(m["title_en"]), B.esc(m["title_zh"]),
     B.esc(m["subtitle_en"]), B.esc(m["subtitle_zh"]),
     B.esc(m["standfirst_en"]), B.esc(m["standfirst_zh"]),
-    C.PHOTO, B.esc(m["histbox"]),
+    PHOTO_SRC, B.esc(m["histbox"]),
 )
 
 INTRO_HTML = (

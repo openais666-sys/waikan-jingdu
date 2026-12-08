@@ -7,7 +7,7 @@
     ((phrase))       → 加粗下划线短语（该短语有卡时自动编号）
 """
 
-PHOTO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSc5MDAnIGhlaWdodD0nMzYwJz48cmVjdCB3aWR0aD0nOTAwJyBoZWlnaHQ9JzM2MCcgZmlsbD0nI2VlZjRmYicvPjx0ZXh0IHg9JzQ1MCcgeT0nMTkwJyBmb250LXNpemU9JzMwJyBmaWxsPScjN2Y5N2IwJyB0ZXh0LWFuY2hvcj0nbWlkZGxlJz5IZWFkZXIgcGhvdG8gKHBsYWNlaG9sZGVyKTwvdGV4dD48L3N2Zz4="   # 占位图；换成你自己的图片绝对路径即可
+PHOTO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHdpZHRoPSc5MDAnIGhlaWdodD0nMzYwJz48cmVjdCB3aWR0aD0nOTAwJyBoZWlnaHQ9JzM2MCcgZmlsbD0nI2VlZjRmYicvPjx0ZXh0IHg9JzQ1MCcgeT0nMTkwJyBmb250LXNpemU9JzMwJyBmaWxsPScjOGZhNmJiJyB0ZXh0LWFuY2hvcj0nbWlkZGxlJz5IZWFkZXIgcGhvdG8gKHBsYWNlaG9sZGVyKTwvdGV4dD48L3N2Zz4="   # 占位图；换成你自己的图片绝对路径即可
 
 META = {
     "kicker": "ENGLISH",
