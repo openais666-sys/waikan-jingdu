@@ -52,6 +52,21 @@ python skills/waikan-jingdu/scripts/qa.py --pdf out/example.pdf --html out/run_e
 
 `templates/content_example.py` 是一篇虚构的示例文章，复制改名即可换成你自己的。
 
+## 技能市场包
+
+`dist/waikan-jingdu.zip` 是可直接上传的 WorkBuddy 技能包，已通过官方 `package_skill.py` 校验。
+
+包内结构遵循标准规范：`SKILL.md`（含 `agent_created: true`）+ `scripts/`（引擎与工具）+ `references/`（按需加载的文档）+ `assets/`（示例内容模块）。
+
+解压后可用：
+
+```bash
+export WAIKAN_CONTENT=content_example
+export WAIKAN_MODULES=modules_example
+export WAIKAN_CONTENT_DIR=<skill-dir>/assets
+python scripts/build_batch.py
+```
+
 ## 仓库结构
 
 ```
