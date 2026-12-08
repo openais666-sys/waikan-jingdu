@@ -1,0 +1,30 @@
+# 产物与工作区，不入库
+out/
+work/
+product/
+*.pdf
+*.docx
+*.xlsx
+
+# 图片：只保留示例截图
+*.jpg
+*.jpeg
+*.png
+!examples/screenshots/*.png
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 本地配置
+.env
+*.local
