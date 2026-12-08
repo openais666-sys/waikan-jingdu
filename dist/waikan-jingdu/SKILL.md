@@ -1,5 +1,10 @@
 ---
 name: waikan-jingdu
+version: 1.0.0
+display_name: 外刊精读 PDF 排版
+display_name_en: Close-Reading PDF Studio
+description_zh: 把英文外刊长文排成可打印的 A4 双语精读 PDF：左栏原文连续流、右栏同页词汇注释、段末译文与语言点，末页长难句拆解与可复用句式。含内容建模、DP 均衡分页、Playwright 渲染与逐页 QA 验收。
+description_en: Turn an English long-form article into a printable A4 bilingual close-reading PDF, with a continuous source-text column, same-page vocabulary notes, per-paragraph translation, sentence deconstruction and reusable writing patterns. Includes content modelling, balanced pagination, Playwright rendering and page-by-page QA.
 agent_created: true
 description: 把一篇英文外刊文章排成 A4 双语精读 PDF：左栏原文连续流 + 右栏同页注释、短语块、段末译文与语言点，末页长难句拆解与可复用句式。含内容建模、逐页实测分页、Playwright 渲染、QA 验收的完整生产线。当用户要把外刊/英文长文做成可打印的双语精读 PDF、或要修版式空白/裁切/注释错页时使用。
 ---
