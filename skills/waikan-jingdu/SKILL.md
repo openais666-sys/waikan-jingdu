@@ -154,7 +154,7 @@ macOS/Linux 将 `$env:NAME = "value"` 换成 `export NAME=value`。如果省略 
 | `LP_FONT` | 语言点字号 pt | `7.25` |
 | `WAIKAN_AVAIL_L` | 左栏可用高度 mm | `271.0` |
 
-- 旧的 `WAIKAN_MAX_CARDS` 在当前 `build_batch.py` 源码中不存在，设置它不会生效；右栏偏重时请调 `BODY_FONT` / `ZH_FONT` / `LP_FONT` 或调整内容量（`references/pipeline.md` 中残留的同名描述以此为准）。
+- 旧的 `WAIKAN_MAX_CARDS` 在当前 `build_batch.py` 源码中未被读取（0 次引用），实际每页卡片上限硬编码为 `MAXCARDS = 17`；右栏偏重时请调 `BODY_FONT` / `ZH_FONT` / `LP_FONT` 或调整内容量（`references/pipeline.md` 中残留的同名描述以此为准）。
 - `render.py` 参数：`--html <html> --pdf <pdf> [--chrome <path>]`；`qa.py` 参数：`--pdf <pdf> --html <html> --out <dir> [--dpi N]`；`measure.py` 参数：`--html <html> --output <json> [--compare <json>] [--chrome <path>]`。
 
 ## 硬门禁（PDF，不满足就不算完成）
@@ -207,7 +207,7 @@ $env:WAIKAN_REAL_STUDY_DIR = "D:\path\to\Finance & economics"   # 自动识别 3
 python skills/waikan-jingdu/scripts/qa.py --pdf out/x.pdf --html out/run/final.html --out out/qa
 ```
 
-- `failures=0` 是底线；`warnings` 必须有解释。
+- `failures=0` 是底线；`warnings` 必须有解释。虚构示例的参考基线为 3 页、`failures=0`、`warnings=3`（余白告警），以当次 `qa-report.json` 为准。
 - QA 通过 ≠ 版面没问题，**必须逐页看图**。
 
 ## 已知取舍

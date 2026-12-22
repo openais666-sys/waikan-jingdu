@@ -71,6 +71,10 @@ class DocsContractTest(unittest.TestCase):
         self.assertNotIn("| `WAIKAN_MAX_CARDS` |", self.skill)
         self.assertIn("WAIKAN_MAX_CARDS", self.skill)  # 明确说明其当前不生效
 
+        maxcards = re.search(r"^\s*MAXCARDS\s*=\s*(\d+)", self.batch_source, re.M)
+        self.assertIsNotNone(maxcards, "build_batch.py 中未找到 MAXCARDS 硬编码")
+        self.assertIn(f"MAXCARDS = {maxcards.group(1)}", self.skill)
+
     def test_documented_source_paths_exist(self):
         pattern = re.compile(r"(?:skills|templates)/[A-Za-z0-9_./-]+\.(?:py|md)")
         engine_available = (REPO_ROOT / "skills" / "waikan-jingdu" / "engine" / "build_study.py").is_file()
