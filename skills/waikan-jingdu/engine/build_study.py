@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import html
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -26,7 +27,6 @@ from pathlib import Path
 
 WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*")
 IMAGE_HEADING_RE = re.compile(r"^#{1,6}\s*图片清单")
-LOCAL_PATH_RE = re.compile(r"[A-Za-z]:[\\/]|library_images|\.\./", re.IGNORECASE)
 KICKER_RE = re.compile(r"^.{1,160}\s\|\s.{1,160}$")
 META_PART_RE = re.compile(r"^([^：:]{1,24})[：:]\s*(.*)$")
 
@@ -65,18 +65,39 @@ def read_lines(path: Path) -> list[str]:
 
 
 def strip_image_list(lines: list[str]) -> tuple[list[str], bool]:
-    """截断尾部 `---` + `## 图片清单` 区块，及其后全部内容。"""
+    """只在支持的图片清单边界（`---` + `## 图片清单` 或独立标题）截断资源区块。"""
     for i, line in enumerate(lines):
-        if line.strip() != "---":
+        if not IMAGE_HEADING_RE.match(line.strip()):
             continue
-        for j in range(i + 1, min(i + 5, len(lines))):
-            candidate = lines[j].strip()
-            if not candidate:
+        start = i
+        for j in range(i - 1, max(-1, i - 4), -1):
+            previous = lines[j].strip()
+            if not previous:
                 continue
-            if IMAGE_HEADING_RE.match(candidate):
-                return lines[:i], True
+            if previous == "---":
+                start = j
             break
+        return lines[:start], True
     return lines, False
+
+
+def same_input_output(src: Path, dst: Path) -> bool:
+    """判断输出是否指向输入文件本身（相对路径、大小写、符号链接或硬链接别名）。"""
+    try:
+        src_resolved = src.resolve()
+        dst_resolved = dst.resolve()
+        if src_resolved == dst_resolved:
+            return True
+        if os.name == "nt" and str(src_resolved).casefold() == str(dst_resolved).casefold():
+            return True
+    except OSError:
+        pass
+    if src.exists() and dst.exists():
+        try:
+            return os.path.samefile(src, dst)
+        except OSError:
+            return False
+    return False
 
 
 def parse_metadata(lines: list[str], start: int) -> tuple[list[tuple[str, str]], int]:
@@ -127,12 +148,10 @@ def parse_article(path: Path) -> Article:
             kicker = candidate
             i += 1
 
-    # 读取正文段落：保留行内原文与空行分段；过滤任何残留的本地图片路径行。
+    # 读取正文段落：资源行只在图片清单边界清理，普通正文行逐字保留。
     paragraphs: list[str] = []
     buffer: list[str] = []
     for line in lines[i:]:
-        if LOCAL_PATH_RE.search(line):
-            continue
         if line.strip():
             buffer.append(line)
         elif buffer:
@@ -919,6 +938,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.markdown.is_file():
         parser.error(f"输入文件不存在：{args.markdown}")
+    if same_input_output(args.markdown, args.out):
+        parser.error(f"拒绝覆盖输入源文件：--out 与 --markdown 指向同一文件（{args.out}）")
+    if args.out.is_dir():
+        parser.error(f"输出路径是目录：{args.out}")
 
     article = parse_article(args.markdown)
     output = render_html(article)
