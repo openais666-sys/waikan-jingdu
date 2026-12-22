@@ -154,7 +154,7 @@ macOS/Linux 将 `$env:NAME = "value"` 换成 `export NAME=value`。如果省略 
 | `LP_FONT` | 语言点字号 pt | `7.25` |
 | `WAIKAN_AVAIL_L` | 左栏可用高度 mm | `271.0` |
 
-- 旧的 `WAIKAN_MAX_CARDS` 在当前 `build_batch.py` 源码中未被读取（0 次引用），实际每页卡片上限硬编码为 `MAXCARDS = 17`；右栏偏重时请调 `BODY_FONT` / `ZH_FONT` / `LP_FONT` 或调整内容量（`references/pipeline.md` 中残留的同名描述以此为准）。
+- `build_batch.py` 通过固定的 `MAXCARDS = 17` 限制候选页正文的数字上标数量。`WAIKAN_MAX_CARDS` 环境变量未接入引擎。右栏偏重时，可按 [参数调优顺序](references/pipeline.md#参数调优顺序) 调整词卡数量并重新验收。
 - `render.py` 参数：`--html <html> --pdf <pdf> [--chrome <path>]`；`qa.py` 参数：`--pdf <pdf> --html <html> --out <dir> [--dpi N]`；`measure.py` 参数：`--html <html> --output <json> [--compare <json>] [--chrome <path>]`。
 
 ## 硬门禁（PDF，不满足就不算完成）
