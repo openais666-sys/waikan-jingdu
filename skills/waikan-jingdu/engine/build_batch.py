@@ -279,13 +279,14 @@ TITLE_L = (
     '<div class="t2">%s</div><div class="t2z">%s</div>'
     '<div class="stand">%s<br><span class="standz">%s</span></div>'
     '</div>'
-    '<img class="photo" src="%s">'
+    '%s'
     '<div class="histbox"><b>背景速览</b>%s</div>'
 ) % (
     B.esc(m["title_en"]), B.esc(m["title_zh"]),
     B.esc(m["subtitle_en"]), B.esc(m["subtitle_zh"]),
     B.esc(m["standfirst_en"]), B.esc(m["standfirst_zh"]),
-    PHOTO_SRC, B.esc(m["histbox"]),
+    ('<img class="photo" src="%s">' % PHOTO_SRC) if _ph else "",
+    B.esc(m["histbox"]),
 )
 
 INTRO_HTML = (
