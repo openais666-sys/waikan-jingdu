@@ -13,6 +13,7 @@ import math
 import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 from lxml import html as LH
@@ -59,6 +60,7 @@ CHROME = _find_chrome()
 MM = 25.4 / 96.0
 
 LOC_ECON = getattr(C, "LOC_ECON", {})   # 内容模块声明短语卡实际形态映射
+CHARTS = getattr(C, "CHARTS", {})       # 段号 → 原配图绝对路径列表（按原刊顺序按比例展示）
 
 NUM = {}
 NUM_MAP = {}
@@ -110,7 +112,10 @@ LAY["extra_css"] = B.LAYOUTS["a16"]["extra_css"] + f"""
 .pnum{{display:inline;background:none;color:#b3402a;font-weight:700;font-size:8.8pt;
   margin-right:1.4mm;padding:0;border-radius:0}}
 .enblock .en{{display:inline}}
-.photo{{height:40mm;width:100%;display:block;object-fit:cover;border-radius:1.2mm}}
+.photo{{height:56.25mm;width:100%;display:block;object-fit:contain;border-radius:1.2mm;background:#f4f7fb}}
+.chartwrap{{background:#fff;border:.6pt solid #d8e4f0;border-radius:1.2mm;padding:1mm;margin:1.2mm 0;text-align:center;break-inside:avoid}}
+.chartimg{{display:block;max-width:100%;max-height:80mm;width:auto;height:auto;margin:0 auto;object-fit:contain}}
+.chartcap{{font-size:6.5pt;line-height:1.25;color:#5a6b7c;margin-top:.8mm;text-align:center}}
 .histbox{{background:#f2f7fd;border-left:2.5pt solid #1f5fa8;padding:1.2mm 1.9mm;
   margin:1.3mm 0 1.6mm;font-size:7.8pt;line-height:1.42;color:#2b3a4a}}
 .histbox b{{color:#1a5fb4;margin-right:1.2mm}}
@@ -386,6 +391,12 @@ def build_left_units():
                               html='<span class="tzh2">%s</span>' % esc(zh_chunk)))
         units.append(dict(k="trans", para=n,
                           html='<div class="lpblock">· %s</div>' % esc(C.LEFT_NOTES[n])))
+        for idx, src in enumerate(CHARTS.get(n, [])):
+            caption = getattr(C, "CHART_CAPTIONS", {}).get((n, idx), "")
+            cap_html = ('<div class="chartcap">%s</div>' % esc(caption)) if caption else ""
+            units.append(dict(k="chart", para=n,
+                              html='<div class="chartwrap"><img class="chartimg" src="file:///%s" alt="">%s</div>'
+                                   % (src, cap_html)))
     return units
 
 
@@ -406,7 +417,7 @@ def left_html(items, prefix=False):
         if open_zh is not None:
             out.append("</div>")
             open_zh = None
-        if it["k"] == "trans":
+        if it["k"] in ("trans", "chart"):
             if open_para is not None:
                 out.append("</div>")
                 open_para = None
@@ -505,17 +516,29 @@ def pair_right_cards(lh, is_first):
     return prefix + '<div class="vlist">%s</div>' % "".join(B.compact_card_rich(c) for c in cs), cs
 
 
+_MEASURE_SEQ = 0
+
+
 def measure_col(pg, kind, html):
+    """从 file:// 页面测高，确保本地 file:/// 图片真实加载并计入高度。"""
+    global _MEASURE_SEQ
+    _MEASURE_SEQ += 1
     wrap = "<div class='%s'>%s</div>" % ("colL" if kind == "L" else "colR", html)
-    pg.set_content(
+    probe = Path(tempfile.gettempdir()) / ("wj_measure_%d.html" % _MEASURE_SEQ)
+    probe.write_text(
         "<!DOCTYPE html><html><head><meta charset='utf-8'><style>%s</style></head>"
         "<body>%s</body></html>" % (MEASURE_CSS, wrap),
-        wait_until="load",
+        encoding="utf-8",
     )
+    pg.goto(probe.resolve().as_uri(), wait_until="load")
     pg.evaluate("() => document.fonts.ready")
-    return pg.evaluate(
+    pg.evaluate("""() => Promise.all([...document.images].map(
+        i => i.complete ? null : new Promise(r => { i.onload = r; i.onerror = r; })))""")
+    height = pg.evaluate(
         "() => document.querySelector('.col%s').getBoundingClientRect().height" % kind
     ) * MM
+    probe.unlink(missing_ok=True)
+    return height
 
 
 def scout_panel_html(items):
