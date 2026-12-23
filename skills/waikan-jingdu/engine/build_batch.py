@@ -541,7 +541,7 @@ def measure_col(pg, kind, html):
     return height
 
 
-def scout_panel_html(items):
+def scout_panel_html(items, item_style=""):
     head = (
         '<div class="shead">'
         '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" aria-hidden="true">'
@@ -551,7 +551,8 @@ def scout_panel_html(items):
         '</svg><b>SCOUT</b><span>易踩坑 · 反常识 · 熟词僻义</span></div>'
     )
     body = "".join(
-        '<div class="sitem"><b>%s</b>　%s<span>　%s</span></div>' % (esc(w), esc(mean), esc(note))
+        '<div class="sitem"%s><b>%s</b>　%s<span>　%s</span></div>'
+        % (item_style, esc(w), esc(mean), esc(note))
         for w, mean, note in items
     )
     return '<div class="pscout">' + head + body + '</div>'
@@ -710,8 +711,10 @@ def run_build(out_dir: Path):
             if r_h > 262.0:
                 # 目标留出 6mm 余量；下限 0.70 保证例句仍可读
                 s = max(0.70, min(1.0, 256.0 / r_h))
-            elif i < body_count - 1 and r_h < l_h - 55.0 and len(cs) >= 7:
-                s = min(1.06, (l_h - 42.0) / max(r_h, 1.0))
+            elif i < body_count - 1 and r_h < l_h - 35.0 and len(cs) >= 3:
+                # 右栏稀疏时舒展现有词卡提升可读性，不新增或重复内容
+                s = 1.0 if (i + 1) in getattr(C, "SPARSE_RIGHT_SCALE", {}) else min(
+                    1.20, (l_h - 15.0) / max(r_h, 1.0))
             if abs(s - 1.0) > 0.015:
                 scale_css = (
                     "\n.vitem{font-size:%.2fpt;line-height:1.30;padding:%.2fmm 1.1mm;margin-bottom:%.2fmm}"
@@ -757,17 +760,39 @@ def run_build(out_dir: Path):
         # 每页先用「本页出现的词」；本页词用完仍空，则允许复用全库未用词（标注为延伸）。
         used_scout = set()
         final_docs = list(balanced_docs)
-        probe = out_dir / "_probe.html"
+        probe_seq = [0]
+
+        def sparse_extra_css():
+            """稀疏页词卡缩放统一置于文末，避免多页 <style> 串联时相互覆盖。"""
+            rules = []
+            for pno, s in getattr(C, "SPARSE_RIGHT_SCALE", {}).items():
+                sel = ".page:nth-of-type(%d) " % pno
+                rules.append(sel + ".vitem{font-size:%.2fpt;line-height:1.30;padding:%.2fmm 1.1mm;"
+                             "margin-bottom:%.2fmm}" % (6.4 * s, 0.65 * s, 1.0 * s))
+                rules.append(sel + ".vitem .vw{font-size:%.2fpt}" % (7.3 * s))
+                rules.append(sel + ".vitem .ipa,.vitem .vpos{font-size:%.2fpt}" % (6.0 * s))
+                rules.append(sel + ".vitem .vmean{font-size:%.2fpt}" % (6.35 * s))
+                rules.append(sel + ".vitem .vsc{font-size:%.2fpt}" % (5.95 * s))
+                rules.append(sel + ".vitem .vex{font-size:%.2fpt}" % (5.8 * s))
+            return ("<style>" + "\n".join(rules) + "</style>") if rules else ""
+
+        extra_css = sparse_extra_css()
 
         def right_bottom_of(doc_str):
-            probe.write_text(doc_str, encoding="utf-8")
+            """在与 final.html 相同的多页样式上下文中实测单页右栏底，避免单页探针高估。"""
+            probe_seq[0] += 1
+            probe = out_dir / ("_probe_%d.html" % probe_seq[0])
+            full = ("".join(final_docs[:i]) + doc_str + "".join(final_docs[i + 1:])
+                    + build_long_page_doc(total, total) + extra_css)
+            probe.write_text(full, encoding="utf-8")
             pg.goto(probe.resolve().as_uri(), wait_until="load")
             pg.evaluate("() => document.fonts.ready")
-            return pg.evaluate("""() => {
+            return pg.evaluate("""(idx) => {
                 const MM = 96 / 25.4;
-                const pr = document.querySelector(".page").getBoundingClientRect();
-                return (document.querySelector(".colR").getBoundingClientRect().bottom - pr.top) / MM;
-            }""")
+                const p = document.querySelectorAll(".page")[idx];
+                const pr = p.getBoundingClientRect();
+                return (p.querySelector(".colR").getBoundingClientRect().bottom - pr.top) / MM;
+            }""", i)
 
         for i in range(body_count):
             m_i = metrics2[i]
@@ -796,40 +821,44 @@ def run_build(out_dir: Path):
                 else:
                     break
 
-            # 2) 剩余空间用 SCOUT 填，上限 8 条
+            # 2) 剩余空间用 SCOUT 填，上限 8 条（稀疏页可在配置中定向放宽）
             rb2 = right_bottom_of(cur_doc)
-            if target_b - rb2 >= 12.0:
+            sparse_gap = getattr(C, "SPARSE_SCOUT_GAP", {}).get(i + 1)
+            item_style = (' style="margin-bottom:%.2fmm"' % sparse_gap) if sparse_gap is not None else ""
+
+            def sitem_html(w, mean, note):
+                return '<div class="sitem"%s><b>%s</b>　%s<span>　%s</span></div>' % (
+                    item_style, esc(w), esc(mean), esc(note))
+
+            if target_b - rb2 >= 6.0:
                 on_page = [x for x in C.SCOUT if x[0] not in used_scout and x[0].lower() in colL_txt]
                 off_page = [x for x in C.SCOUT if x[0] not in used_scout and x[0].lower() not in colL_txt]
                 picks = []
-                for cand in (on_page + off_page)[:SCOUT_MAX_PER_PAGE]:
+                scout_cap = getattr(C, "EXTRA_SCOUT_PAGES", {}).get(i + 1, SCOUT_MAX_PER_PAGE)
+                for cand in (on_page + off_page)[:scout_cap]:
                     trial = picks + [cand]
                     tt = LH.fromstring(cur_doc)
                     panel = tt.xpath("//div[@class='pscout']")
                     if panel:
                         for w, mean, note in [cand]:
-                            panel[0].append(LH.fragment_fromstring(
-                                '<div class="sitem"><b>%s</b>　%s<span>　%s</span></div>'
-                                % (esc(w), esc(mean), esc(note))))
+                            panel[0].append(LH.fragment_fromstring(sitem_html(w, mean, note)))
                     else:
                         tt.xpath("//div[@class='colR']")[0].append(
-                            LH.fragment_fromstring(scout_panel_html(trial)))
+                            LH.fragment_fromstring(scout_panel_html(trial, item_style)))
                     td = to_doc(tt)
                     if right_bottom_of(td) <= target_b + 0.5:
                         picks = trial
                     else:
-                        break
+                        continue
                 if picks:
                     tt = LH.fromstring(cur_doc)
                     panel = tt.xpath("//div[@class='pscout']")
                     if panel:
                         for w, mean, note in picks:
-                            panel[0].append(LH.fragment_fromstring(
-                                '<div class="sitem"><b>%s</b>　%s<span>　%s</span></div>'
-                                % (esc(w), esc(mean), esc(note))))
+                            panel[0].append(LH.fragment_fromstring(sitem_html(w, mean, note)))
                     else:
                         tt.xpath("//div[@class='colR']")[0].append(
-                            LH.fragment_fromstring(scout_panel_html(picks)))
+                            LH.fragment_fromstring(scout_panel_html(picks, item_style)))
                     cur_doc = to_doc(tt)
                     for x in picks:
                         used_scout.add(x[0])
@@ -894,7 +923,8 @@ def run_build(out_dir: Path):
                 tree = LH.fromstring(final_docs[last_i])
                 tree.xpath("//div[@class='colR']")[0].append(LH.fragment_fromstring(kb))
                 td = to_doc(tree)
-                probe = out_dir / "_probe.html"
+                probe_seq[0] += 1
+                probe = out_dir / ("_probe_%d.html" % probe_seq[0])
                 probe.write_text(td, encoding="utf-8")
                 pg.goto(probe.resolve().as_uri(), wait_until="load")
                 nb = pg.evaluate("""() => {
@@ -920,7 +950,8 @@ def run_build(out_dir: Path):
                 print(f"-> Added Tree Mind Map on page {last_i + 1}")
 
         final_html = out_dir / "final.html"
-        final_html.write_text("".join(final_docs) + build_long_page_doc(total, total), encoding="utf-8")
+        final_html.write_text("".join(final_docs) + build_long_page_doc(total, total) + extra_css,
+                              encoding="utf-8")
 
         pg.goto(final_html.resolve().as_uri(), wait_until="load")
         metrics_final = pg.evaluate("""() => {
