@@ -516,29 +516,21 @@ def pair_right_cards(lh, is_first):
     return prefix + '<div class="vlist">%s</div>' % "".join(B.compact_card_rich(c) for c in cs), cs
 
 
-_MEASURE_SEQ = 0
-
-
 def measure_col(pg, kind, html):
     """从 file:// 页面测高，确保本地 file:/// 图片真实加载并计入高度。"""
-    global _MEASURE_SEQ
-    _MEASURE_SEQ += 1
     wrap = "<div class='%s'>%s</div>" % ("colL" if kind == "L" else "colR", html)
-    probe = Path(tempfile.gettempdir()) / ("wj_measure_%d.html" % _MEASURE_SEQ)
-    probe.write_text(
-        "<!DOCTYPE html><html><head><meta charset='utf-8'><style>%s</style></head>"
-        "<body>%s</body></html>" % (MEASURE_CSS, wrap),
-        encoding="utf-8",
-    )
-    pg.goto(probe.resolve().as_uri(), wait_until="load")
-    pg.evaluate("() => document.fonts.ready")
-    pg.evaluate("""() => Promise.all([...document.images].map(
-        i => i.complete ? null : new Promise(r => { i.onload = r; i.onerror = r; })))""")
-    height = pg.evaluate(
-        "() => document.querySelector('.col%s').getBoundingClientRect().height" % kind
-    ) * MM
-    probe.unlink(missing_ok=True)
-    return height
+    with tempfile.TemporaryDirectory(prefix="wj_measure_") as directory:
+        probe = Path(directory) / "probe.html"
+        probe.write_text(
+            "<!DOCTYPE html><html><head><meta charset='utf-8'><style>%s</style></head>"
+            "<body>%s</body></html>" % (MEASURE_CSS, wrap),
+            encoding="utf-8",
+        )
+        pg.goto(probe.resolve().as_uri(), wait_until="load")
+        pg.evaluate("() => document.fonts.ready")
+        return pg.evaluate(
+            "() => document.querySelector('.col%s').getBoundingClientRect().height" % kind
+        ) * MM
 
 
 def scout_panel_html(items, item_style=""):
@@ -770,7 +762,7 @@ def run_build(out_dir: Path):
                 rules.append(sel + ".vitem{font-size:%.2fpt;line-height:1.30;padding:%.2fmm 1.1mm;"
                              "margin-bottom:%.2fmm}" % (6.4 * s, 0.65 * s, 1.0 * s))
                 rules.append(sel + ".vitem .vw{font-size:%.2fpt}" % (7.3 * s))
-                rules.append(sel + ".vitem .ipa,.vitem .vpos{font-size:%.2fpt}" % (6.0 * s))
+                rules.append(f"{sel}.vitem .ipa,{sel}.vitem .vpos{{font-size:{6.0 * s:.2f}pt}}")
                 rules.append(sel + ".vitem .vmean{font-size:%.2fpt}" % (6.35 * s))
                 rules.append(sel + ".vitem .vsc{font-size:%.2fpt}" % (5.95 * s))
                 rules.append(sel + ".vitem .vex{font-size:%.2fpt}" % (5.8 * s))
