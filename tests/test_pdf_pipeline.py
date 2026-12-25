@@ -169,5 +169,52 @@ class PdfPipelineTest(unittest.TestCase):
             self.assertTrue(Path(report["page_images"]).is_dir())
 
 
+class PdfColumnQATest(unittest.TestCase):
+    def test_detects_short_right_column_and_respects_full_width_sections(self):
+        try:
+            import pymupdf
+            importlib.import_module("PIL")
+        except ImportError as exc:
+            self.skipTest(str(exc))
+        with tempfile.TemporaryDirectory(prefix="wj-column-qa-") as tmp:
+            root = Path(tmp)
+            pdf = root / "columns.pdf"
+            html = root / "final.html"
+            mm = 72 / 25.4
+            with pymupdf.open() as doc:
+                for _ in range(3):
+                    doc.new_page(width=210 * mm, height=297 * mm)
+                for page, x, y, text in (
+                    (0, 15, 275, "Left column"), (0, 122, 245, "Right column"),
+                    (1, 15, 230, "Left column"), (1, 122, 230, "Right column"),
+                    (1, 122, 275, "Mind map label"), (2, 15, 275, "Full-width section"),
+                ):
+                    doc[page].insert_text((x * mm, y * mm), text)
+                doc.save(pdf)
+            columns = '<div class="colL"></div><div class="colR"></div>'
+            html.write_text(
+                f'<div class="page">{columns}</div>'
+                f'<div class="page">{columns}<div class="mindmap" style="top:240mm"></div></div>'
+                '<div class="page"><div class="body"></div></div>',
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "qa.py"), "--pdf", str(pdf),
+                 "--html", str(html), "--out", str(root), "--dpi", "40"],
+                capture_output=True, text=True, encoding="utf-8", timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report, = json.loads((root / "qa-report.json").read_text(encoding="utf-8"))
+            first, second, third = report["pages_metrics"]
+            self.assertLess(first["body_gap_mm"], 25)
+            self.assertGreater(first["columns"]["right_gap_mm"], 25)
+            self.assertEqual(first["columns"]["right_shorter_by_mm"], 30)
+            self.assertEqual(second["columns"]["bottom_limit_mm"], 240)
+            self.assertEqual(second["columns"]["right_shorter_by_mm"], 0)
+            self.assertIsNone(third["columns"])
+            warning, = report["warnings"]
+            self.assertIn("page 1: column whitespace", warning)
+
+
 if __name__ == "__main__":
     unittest.main()

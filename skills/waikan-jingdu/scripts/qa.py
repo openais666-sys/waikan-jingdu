@@ -2,12 +2,11 @@
 """Render PDF pages and report objective layout metrics.
 
 This checks A4 size, page count, extractable text, body-bottom whitespace and
-creates per-page PNGs plus a contact sheet. Visual inspection is still required.
+column balance. It creates per-page PNGs and a contact sheet for visual inspection.
 
 Example:
-  python .qoder/skills/waikan-jingdu/scripts/qa.py \
-    --pdf "out/外刊精读A-模仿版-Alas-Smith-and-Jones.pdf" \
-    --html work/version_a.html --out product/verification
+  python skills/waikan-jingdu/scripts/qa.py \
+    --pdf out/example.pdf --html out/run_example/final.html --out out/qa
 """
 from __future__ import annotations
 
@@ -26,6 +25,9 @@ except ImportError as exc:
     raise SystemExit(2)
 
 MM_TO_PT = 72.0 / 25.4
+GUTTER_MIDPOINT_MM = 116.0
+PAGE_TAG = re.compile(r"""<div class=['"]page['"]>""")
+MINDMAP_TOP = re.compile(r"""<div class=['"]mindmap['"]\s+style=['"][^'"]*?\btop:\s*([\d.]+)mm""")
 
 
 def sha256(path: Path) -> str:
@@ -36,11 +38,33 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def expected_pages(html: Path | None) -> int | None:
-    if not html:
+def measure_columns(page: pymupdf.Page, body_top: float, body_bottom: float,
+                    html_page: str) -> dict | None:
+    if not all(re.search(rf"""<div class=['"]{name}['"]""", html_page)
+               for name in ("colL", "colR")):
         return None
-    text = html.read_text(encoding="utf-8")
-    return len(re.findall(r"<div class=['\"]page['\"]>", text))
+
+    limit = body_bottom
+    mindmap = MINDMAP_TOP.search(html_page)
+    if mindmap:
+        # The full-width map occupies the space below these two columns.
+        limit = min(limit, float(mindmap.group(1)) * MM_TO_PT)
+    gutter = GUTTER_MIDPOINT_MM * MM_TO_PT
+    # Text on the same baseline can be merged into a block across the gutter.
+    text = page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
+    lines = [line["bbox"] for block in text["blocks"] for line in block["lines"]
+             if line["bbox"][1] < limit and line["bbox"][3] > body_top]
+    left = [box[3] for box in lines if box[2] <= gutter]
+    right = [box[3] for box in lines if box[0] >= gutter]
+    left_gap = (limit - max(left)) / MM_TO_PT if left else None
+    right_gap = (limit - max(right)) / MM_TO_PT if right else None
+    difference = right_gap - left_gap if left_gap is not None and right_gap is not None else None
+    return {
+        "bottom_limit_mm": round(limit / MM_TO_PT, 2),
+        "left_gap_mm": round(left_gap, 2) if left_gap is not None else None,
+        "right_gap_mm": round(right_gap, 2) if right_gap is not None else None,
+        "right_shorter_by_mm": round(difference, 2) if difference is not None else None,
+    }
 
 
 def make_contact(images: list[Image.Image], title: str, path: Path) -> None:
@@ -70,6 +94,9 @@ def make_contact(images: list[Image.Image], title: str, path: Path) -> None:
 
 def inspect(pdf: Path, html: Path | None, out: Path, dpi: int) -> tuple[dict, bool]:
     doc = pymupdf.open(pdf)
+    sections = PAGE_TAG.split(html.read_text(encoding="utf-8"))[1:] if html else None
+    exp = len(sections) if sections is not None else None
+    matching_sections = exp == len(doc)
     stem = re.sub(r"[^A-Za-z0-9_-]+", "-", pdf.stem).strip("-") or "document"
     pages_dir = out / f"{stem}-pages"
     pages_dir.mkdir(parents=True, exist_ok=True)
@@ -95,7 +122,9 @@ def inspect(pdf: Path, html: Path | None, out: Path, dpi: int) -> tuple[dict, bo
         ]
         last_y = max((b[3] for b in blocks), default=body_top)
         gap_mm = (body_bottom - last_y) / MM_TO_PT
-        page_metrics.append({"page": i, "body_gap_mm": round(gap_mm, 2),
+        columns = (measure_columns(page, body_top, body_bottom, sections[i - 1])
+                   if sections is not None and matching_sections else None)
+        page_metrics.append({"page": i, "body_gap_mm": round(gap_mm, 2), "columns": columns,
                              "text_blocks": len(blocks), "text_chars": len(text)})
         if gap_mm < -1.0:
             failures.append(f"page {i}: body text exceeds body area by {-gap_mm:.2f} mm")
@@ -103,6 +132,17 @@ def inspect(pdf: Path, html: Path | None, out: Path, dpi: int) -> tuple[dict, bo
             warnings.append(f"page {i}: text bounding box extends {-gap_mm:.2f} mm into bottom margin")
         if gap_mm > 25:
             warnings.append(f"page {i}: large residual body whitespace {gap_mm:.2f} mm")
+        if columns is not None:
+            left_gap = columns["left_gap_mm"]
+            right_gap = columns["right_gap_mm"]
+            difference = columns["right_shorter_by_mm"]
+            if difference is None:
+                warnings.append(f"page {i}: could not measure both text columns")
+            elif max(left_gap, right_gap) > 25 or abs(difference) > 12:
+                warnings.append(
+                    f"page {i}: column whitespace left={left_gap:.2f} mm, "
+                    f"right={right_gap:.2f} mm (right - left {difference:+.2f} mm)"
+                )
 
         pix = page.get_pixmap(dpi=dpi, alpha=False)
         png_path = pages_dir / f"page-{i:02d}.png"
@@ -110,8 +150,7 @@ def inspect(pdf: Path, html: Path | None, out: Path, dpi: int) -> tuple[dict, bo
         with Image.open(png_path) as im:
             rendered.append(im.convert("RGB"))
 
-    exp = expected_pages(html)
-    if exp is not None and exp != len(doc):
+    if exp is not None and not matching_sections:
         failures.append(f"page count mismatch: HTML={exp}, PDF={len(doc)}")
 
     contact = out / f"{stem}-contact.png"
@@ -120,6 +159,7 @@ def inspect(pdf: Path, html: Path | None, out: Path, dpi: int) -> tuple[dict, bo
         "pdf": str(pdf.resolve()), "sha256": sha256(pdf), "bytes": pdf.stat().st_size,
         "pages": len(doc), "expected_pages_from_html": exp, "dpi": dpi,
         "body_definition": "A4; body top=10mm; body bottom=page_height-12mm; footer excluded",
+        "column_definition": "Two-column pages from matching HTML; text lines above the body or mind-map boundary",
         "pages_metrics": page_metrics, "failures": failures, "warnings": warnings,
         "contact_sheet": str(contact.resolve()), "page_images": str(pages_dir.resolve()),
         "visual_inspection": "required; this script does not prove visual quality",
@@ -151,6 +191,8 @@ def main() -> int:
         print(f"{pdf}: pages={report['pages']} failures={len(report['failures'])} "
               f"warnings={len(report['warnings'])}")
         print("  body gaps mm:", [p["body_gap_mm"] for p in report["pages_metrics"]])
+        for warning in report["warnings"]:
+            print(f"  warning: {warning}")
 
     report_path = args.out / "qa-report.json"
     report_path.write_text(json.dumps(reports, ensure_ascii=False, indent=2) + "\n",

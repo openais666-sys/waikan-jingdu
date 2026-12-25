@@ -41,39 +41,16 @@ python skills/waikan-jingdu/engine/build_study.py --markdown "<input.md>" --out 
 
 ## 一、A4 PDF 量化诊断
 
-先看 `qa.py` 的三项结果：
+将成品 PDF 与同次构建的 `final.html` 一起传给 `qa.py`，先核对 `failures` 与页数，再在报告和逐页 PNG 里定位问题。
 
-1. `failures`：页数不一致、非 A4、空文本、正文越界（`gap < -1.0mm`）。
-2. `warnings`：余白 `>25mm` 或轻微侵入底部 margin（`-1.0mm <= gap < 0`）。
-3. `body gaps mm` 与 `out/<workdir>/space_final.json`：注意 `qa.py` 按 PDF 文本块底部计算，通常比 DOM 容器底部少 2–4mm（内边距/边框差异）。
+| 报告字段 | 用法 |
+|---|---|
+| `body_gap_mm` | 页底安全线到整页最低文本块的距离。一栏接近页底时，该值无法反映另一栏是否有大块留白。 |
+| `columns.left_gap_mm` / `columns.right_gap_mm` | 左右栏各自最低文本块到下边界的距离。双栏下方有全宽思维导图时，下边界为导图顶部。 |
+| `columns.right_shorter_by_mm` | 正值表示右栏更早结束，负值表示左栏更早结束。单栏余白 >25mm 或栏底差的绝对值 >12mm 会告警。 |
+| `columns: null` | 全宽页，或缺少匹配的 HTML。对全宽末页查看整页余白，对缺失 HTML 的双栏页补齐同次构建的 HTML 后重跑。 |
 
-再用 `pymupdf` 区分双栏页与全宽模块页（避免旧版 `x=320pt` 硬切丢掉全宽末页块或空列报错）：
-
-```python
-import pymupdf
-
-d = pymupdf.open("out/example.pdf")
-mm = 25.4 / 72
-for i, p in enumerate(d, 1):
-    w_mm, h_mm = p.rect.width * mm, p.rect.height * mm
-    body_top = 10.0 / mm
-    body_bottom = p.rect.height - 12.0 / mm
-    blocks = [
-        b for b in p.get_text("blocks")
-        if b[4].strip() and b[1] > body_top and b[3] < body_bottom + 2 / mm
-    ]
-    wide = [b for b in blocks if b[0] * mm < 105 and b[2] * mm > 125]
-    if wide:
-        bb = max((b[3] for b in blocks), default=0) * mm
-        print(f"p{i} [full-width {w_mm:.1f}x{h_mm:.1f}mm]: body_bottom={bb:.1f}mm gap={285-bb:.1f}mm")
-    else:
-        L = [b for b in blocks if b[2] * mm <= 116]
-        R = [b for b in blocks if b[0] * mm >= 116]
-        lb = max((b[3] for b in L), default=0) * mm if L else None
-        rb = max((b[3] for b in R), default=0) * mm if R else None
-        diff = f"{rb - lb:+.1f}mm" if (lb is not None and rb is not None) else "n/a"
-        print(f"p{i} [2-col {w_mm:.1f}x{h_mm:.1f}mm]: L={lb}mm R={rb}mm diff_RL={diff}")
-```
+用户指出某侧过空时，记录该页左、右栏和栏底差的前后数值，放大检查逐页 PNG 对应位置。调整后检查相邻页，确认没有把空白转移到下一页。`space_final.json` 的栏底是 HTML 容器位置，可用于定位排版问题。发布验收以同一版本的 PDF 文本位置和逐页图为准。
 
 ## 二、离线屏幕版 / 自学体验走查（360px & 1280px）
 
@@ -101,6 +78,7 @@ Markdown 素材解析自检（无正文打印）：
 | 症状 | 根因 | 处理 |
 |---|---|---|
 | 页底大块空白（如 60–200mm） | 分页原子过粗，或末页模块内容本身较少 | 按句切分；**不要首要靠增加卡片填白**，优先评估是否合并或允许更自然收束 |
+| 右栏短、右下方空 | 该页词卡偏少，或扩展条目试放失败后提前停止 | 先核对可用高度和逐条试放结果。用相关的源资料补充，或舒展现有注释的行距。词卡保持同页配对。 |
 | 左栏短、右栏长，左下方空 | 右栏注释或扩展块撑高 | 动态对齐 `左栏底 + 12mm` 或允许屏幕版按需折叠 |
 | 页中纵向空白带 | 左右栏宽 + 中缝过大（曾 15mm） | A4 左 100mm / 右 78mm，中缝 7mm |
 | 译文在 PDF 里“消失” | 测量低估行高（未等 `document.fonts.ready`），被 `.page` 裁掉 | 测高前等字体就绪；栏目 `display:flow-root`；核对 `text_blocks` 与渲染图 |

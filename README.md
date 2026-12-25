@@ -95,7 +95,7 @@ $env:WAIKAN_REAL_STUDY_DIR = "D:\path\to\Finance & economics"
 - 屏幕版测试覆盖：短文/长文命令、Unicode 与空格路径、图片清单及本地路径不渗入正文、正文逐字保真、HTML 与脚本转义、单文件离线约束、拒绝覆盖输入文件。
 - 真实样本测试只在设置上述环境变量时运行（目录内自动识别 `3634_*.md` 与 `3638_*.md`），默认跳过；报告只输出标题/编号、段落与词数等计数和结论。
 - PDF 回归测试用虚构示例跑 `build_batch.py → render.py → qa.py`，校验 PDF 产出与 `failures=0`；缺 PDF 依赖或 Chrome 时自动跳过（可设 `WAIKAN_SKIP_PDF=1` 显式跳过）。
-- 虚构示例的参考基线（`templates/content_example.py`，实测 3 页）：`failures=0`、`warnings=3`（三页余白告警）；具体页数与警告随环境/内容模块变化，以当次 `out/qa/qa-report.json` 为准。
+- 虚构示例的参考基线为 3 页、`failures=0`。在当次 `out/qa/qa-report.json` 查看整页和分栏余白告警，并逐页检查 PNG。
 
 ## 它长什么样（打印 PDF）
 

@@ -163,7 +163,7 @@ macOS/Linux 将 `$env:NAME = "value"` 换成 `export NAME=value`。如果省略 
 2. 编号按原文出现顺序递增；卡片列表顺序必须与正文 `[[词|id]]` 出现顺序一致。
 3. 注释密度 1:15–1:18（900 词约 55–60 条）。
 4. 每页右栏底部 ≤ 左栏底部 +12mm，且不超 283mm。
-5. 页底余白 >25mm 需解释或补内容。
+5. 用最终 PDF 与同次构建的 `final.html` 跑 QA。双栏页逐页查左栏、右栏余白及栏底差。单栏余白 >25mm 或栏底差 >12mm 时，回看该页右下和左下，修正影响阅读的留白并复测。独立长难句页按整页检查。
 6. 原文保真：去掉标记后与原文逐词一致。
 
 ## 验收
@@ -207,8 +207,8 @@ $env:WAIKAN_REAL_STUDY_DIR = "D:\path\to\Finance & economics"   # 自动识别 3
 python skills/waikan-jingdu/scripts/qa.py --pdf out/x.pdf --html out/run/final.html --out out/qa
 ```
 
-- `failures=0` 是底线；`warnings` 必须有解释。虚构示例的参考基线为 3 页、`failures=0`、`warnings=3`（余白告警），以当次 `qa-report.json` 为准。
-- QA 通过 ≠ 版面没问题，**必须逐页看图**。
+- `failures=0` 是底线。逐页查看 `qa-report.json` 的 `columns` 和 PNG，确认两栏底部、同页词卡、原图图例与长难句上色正常。虚构示例的参考页数为 3 页，告警以当次报告为准。
+- `body_gap_mm` 取整页最低文本块。一栏填得满时，另一栏的留白要用 `columns.left_gap_mm`、`columns.right_gap_mm` 和 `columns.right_shorter_by_mm` 单独判断。用户指定的问题页须重测并汇报前后数值。
 
 ## 已知取舍
 
